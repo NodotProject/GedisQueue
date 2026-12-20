@@ -21,28 +21,35 @@ func test_completed_job_retention():
 	_queue.max_completed_jobs = 2
 	var worker = await _queue.process("retention_queue", func(job): job.complete("done"))
 
-	_queue.add("retention_queue", {})
-	_queue.add("retention_queue", {})
-	_queue.add("retention_queue", {})
+	var first = _queue.add("retention_queue", {})
+	var second = _queue.add("retention_queue", {})
+	var third = _queue.add("retention_queue", {})
 
 	for i in range(3):
 		await worker.completed
+	await get_tree().process_frame
 
 	var completed_jobs = _queue.get_jobs("retention_queue", [GedisQueue.STATUS_COMPLETED])
 	assert_eq(completed_jobs.size(), 2, "Should only keep 2 completed jobs.")
+	assert_null(_queue.get_job("retention_queue", first.id), "Evicted job hash must be deleted.")
+	assert_not_null(_queue.get_job("retention_queue", second.id), "Retained job hash must exist.")
+	assert_not_null(_queue.get_job("retention_queue", third.id), "Newest job hash must exist.")
 
 func test_failed_job_retention():
 	_queue.max_failed_jobs = 1
 	var worker = await _queue.process("failed_retention", func(job): job.fail("error"))
 
-	_queue.add("failed_retention", {})
-	_queue.add("failed_retention", {})
+	var first = _queue.add("failed_retention", {})
+	var second = _queue.add("failed_retention", {})
 
 	for i in range(2):
 		await worker.failed
+	await get_tree().process_frame
 
 	var failed_jobs = _queue.get_jobs("failed_retention", [GedisQueue.STATUS_FAILED])
 	assert_eq(failed_jobs.size(), 1, "Should only keep 1 failed job.")
+	assert_null(_queue.get_job("failed_retention", first.id), "Evicted failed job hash must be deleted.")
+	assert_not_null(_queue.get_job("failed_retention", second.id), "Retained failed job hash must exist.")
 
 func test_added_event():
 	_subscribe_to_events("added_queue")

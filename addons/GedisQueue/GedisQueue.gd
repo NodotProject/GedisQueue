@@ -249,7 +249,7 @@ func _job_completed(job: GedisJob, return_value):
 		_gedis.hset(job_key, "returnvalue", return_value)
 		_gedis.lpush(_get_queue_key(job.queue_name, STATUS_COMPLETED), job.id)
 		if max_completed_jobs > 0:
-			_gedis.ltrim(_get_queue_key(job.queue_name, STATUS_COMPLETED), 0, max_completed_jobs - 1)
+			_trim_retained_jobs(job.queue_name, STATUS_COMPLETED, max_completed_jobs)
 
 
 ## Marks a job as failed.
@@ -271,4 +271,14 @@ func _job_failed(job: GedisJob, error_message: String):
 		_gedis.hset(job_key, "failed_reason", error_message)
 		_gedis.lpush(_get_queue_key(job.queue_name, STATUS_FAILED), job.id)
 		if max_failed_jobs > 0:
-			_gedis.ltrim(_get_queue_key(job.queue_name, STATUS_FAILED), 0, max_failed_jobs - 1)
+			_trim_retained_jobs(job.queue_name, STATUS_FAILED, max_failed_jobs)
+
+## Removes evicted terminal job records as well as their IDs from the list.
+func _trim_retained_jobs(queue_name: String, status: String, limit: int) -> void:
+	var queue_key = _get_queue_key(queue_name, status)
+	var evicted_ids = _gedis.lrange(queue_key, limit, -1)
+	if evicted_ids.is_empty():
+		return
+	_gedis.ltrim(queue_key, 0, limit - 1)
+	for evicted_id in evicted_ids:
+		_gedis.del(_get_job_key(queue_name, evicted_id))
