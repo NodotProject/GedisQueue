@@ -25,7 +25,6 @@ func test_worker_processes_job_and_emits_completed():
 		job.complete(job.data.value * 2)
 
 	_worker = _queue.process("test_queue", processor)
-	add_child(_worker)
 
 	var received_events = []
 	_queue._gedis.psub_message.connect(func(_pattern, channel, message):
@@ -66,7 +65,6 @@ func test_worker_waits_for_batch_to_complete():
 
 	_worker = _queue.process("test_queue", processor)
 	_worker.batch_size = 3
-	add_child(_worker)
 
 	var job1 = _queue.add("test_queue", {})
 	var job2 = _queue.add("test_queue", {})
