@@ -12,7 +12,7 @@ jobs:
 
     - name: Download Godot 4 Headless
       run: |
-        wget http://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
+        wget https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
         unzip Godot_v4.4.1-stable_linux.x86_64.zip
         mv Godot_v4.4.1-stable_linux.x86_64 godot
         chmod +x godot
@@ -20,4 +20,5 @@ jobs:
     - name: Run unit tests
       run: |
         ./godot --headless --import
-        ./godot --headless --verbose -s res://addons/gut/gut_cmdln.gd -gdir=res://test -gexit -ginclude_subdirs
+        ./godot --headless --verbose -s res://addons/gut/gut_cmdln.gd -gdir=res://tests -gexit -ginclude_subdirs -gjunit_xml_file=res://results.xml
+        grep -q '<testcase ' results.xml || { echo "GUT reported no tests"; exit 1; }

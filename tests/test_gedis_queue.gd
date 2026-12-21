@@ -1,5 +1,7 @@
 extends "res://tests/test_base.gd"
 
+signal release_first_job
+
 func test_add_job():
 	var job = _queue.add("test_queue", {"data": "test"})
 	assert_not_null(job, "Job should not be null.")
@@ -79,7 +81,9 @@ func test_progress_event():
 	)
 	var job = _queue.add("progress_queue", {"data": "test"})
 	await worker.completed
-	
+	# Gedis delivers pub/sub notifications deferred.
+	await get_tree().process_frame
+
 	var progress_event = null
 	for e in _events:
 		if e.channel.ends_with(":progress"):
@@ -110,7 +114,7 @@ func test_waits_for_batch_to_complete():
 	var worker = await _queue.process("batch_wait_queue", func(job):
 		processed_jobs.append(job.id)
 		if processed_jobs.size() == 1:
-			await get_tree().create_timer(0.2).timeout
+			await release_first_job
 		job.complete()
 	, 2)
 
@@ -118,14 +122,12 @@ func test_waits_for_batch_to_complete():
 	var job2 = _queue.add("batch_wait_queue", {})
 	var job3 = _queue.add("batch_wait_queue", {})
 
-	await worker.completed
-	assert_eq(processed_jobs.size(), 1)
-	assert_eq(processed_jobs[0], job1.id)
-
-	await worker.completed
-	assert_eq(processed_jobs.size(), 2)
-	assert_has(processed_jobs, job2.id)
-
-	await worker.completed
-	assert_eq(processed_jobs.size(), 3)
-	assert_has(processed_jobs, job3.id)
+	# Job 2 completes while job 1 is suspended. Both belong to the same batch.
+	var first_completion = await worker.completed
+	assert_eq(first_completion[0].id, job2.id)
+	assert_eq(processed_jobs, [job1.id, job2.id])
+	await get_tree().process_frame
+	# The worker must not start the next batch until job 1 resumes.
+	assert_eq(processed_jobs, [job1.id, job2.id])
+	release_first_job.emit()
+	assert_eq(processed_jobs, [job1.id, job2.id, job3.id])
